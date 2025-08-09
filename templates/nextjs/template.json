@@ -1,0 +1,39 @@
+{
+  "name": "Next.js Project Template",
+  "description": "Next.js 15 + TypeScript + Tailwind CSS project template",
+  "version": "1.0.0",
+  "projectType": "nextjs",
+  "features": [
+    "Next.js 15 App Router",
+    "TypeScript Strict Mode",
+    "Tailwind CSS Styling",
+    "ESLint + Prettier",
+    "Intelligent Context Management"
+  ],
+  "requiredDependencies": [
+    "next",
+    "react",
+    "typescript",
+    "tailwindcss"
+  ],
+  "recommendedTools": [
+    "Supabase (Database)",
+    "Stripe (Payment)",
+    "Vercel (Deployment)",
+    "Mapbox (Maps)"
+  ],
+  "developmentStages": [
+    "Project Structure Setup",
+    "UI Component Development",
+    "API Routes Implementation",
+    "Database Integration",
+    "Authentication System",
+    "Production Deployment"
+  ],
+  "codeOrganization": {
+    "structure": "feature-first",
+    "typeScript": "strict",
+    "styling": "tailwind-first",
+    "testing": "jest-rtl"
+  }
+}

@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+"""
+Claude Code 全局上下文管理系统初始化工具
+用法: claude-init [options]
+"""
+
+import os
+import sys
+import json
+import shutil
+import argparse
+import subprocess
+from pathlib import Path
+from datetime import datetime
+from urllib.parse import urlparse
+
+__version__ = "1.0.0"
+
+class ClaudeSystemInitializer:
+    """Claude上下文系统初始化器"""
+    
+    def __init__(self):
+        self.script_dir = Path(__file__).parent.parent
+        self.templates_dir = self.script_dir / 'templates'
+        self.config_file = Path.home() / '.claude-config.json'
+        self.current_dir = Path.cwd()
+        
+        # 加载全局配置
+        self.config = self.load_global_config()
+        
+    def load_global_config(self):
+        """加载全局配置"""
+        default_config = {
+            "version": __version__,
+            "defaultLanguage": "en-US",
+            "defaultProjectType": "autodetect",
+            "templatesPath": str(self.templates_dir),
+            "customTemplates": [],
+            "userPreferences": {
+                "includeTools": True,
+                "englishFirst": True,
+                "autoGitInit": False
+            }
+        }
+        
+        if self.config_file.exists():
+            try:
+                with open(self.config_file, 'r', encoding='utf-8') as f:
+                    user_config = json.load(f)
+                default_config.update(user_config)
+            except Exception as e:
+                print(f"⚠️ 配置文件读取失败: {e}")
+                
+        return default_config
+        
+    def save_global_config(self):
+        """保存全局配置"""
+        try:
+            with open(self.config_file, 'w', encoding='utf-8') as f:
+                json.dump(self.config, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            print(f"⚠️ 配置文件保存失败: {e}")
+            
+    def detect_project_type(self):
+        """自动检测项目类型"""
+        current_files = list(self.current_dir.glob('*'))
+        file_names = [f.name for f in current_files]
+        
+        # Next.js项目
+        if 'package.json' in file_names:
+            try:
+                with open(self.current_dir / 'package.json', 'r') as f:
+                    package = json.load(f)
+                deps = {**package.get('dependencies', {}), **package.get('devDependencies', {})}
+                if 'next' in deps:
+                    return 'nextjs'
+                elif 'react' in deps:
+                    return 'react'
+                else:
+                    return 'nodejs'
+            except:
+                return 'nodejs'
+                
+        # Python项目
+        elif 'requirements.txt' in file_names or 'pyproject.toml' in file_names or 'setup.py' in file_names:
+            return 'python'
+            
+        # iOS项目
+        elif any(f.endswith('.xcodeproj') or f.endswith('.xcworkspace') for f in file_names):
+            return 'ios'
+            
+        # Go项目
+        elif 'go.mod' in file_names:
+            return 'go'
+            
+        # Rust项目
+        elif 'Cargo.toml' in file_names:
+            return 'rust'
+            
+        else:
+            return 'generic'
+            
+    def get_available_templates(self):
+        """获取可用模板列表"""
+        templates = {}
+        
+        # 内置模板
+        if self.templates_dir.exists():
+            for template_dir in self.templates_dir.iterdir():
+                if template_dir.is_dir() and (template_dir / 'template.json').exists():
+                    try:
+                        with open(template_dir / 'template.json', 'r', encoding='utf-8') as f:
+                            template_info = json.load(f)
+                        templates[template_dir.name] = template_info
+                    except Exception as e:
+                        print(f"⚠️ 模板 {template_dir.name} 配置读取失败: {e}")
+                        
+        return templates
+        
+    def create_claude_directory(self, project_type='generic'):
+        """创建.claude目录结构"""
+        claude_dir = self.current_dir / '.claude'
+        
+        if claude_dir.exists():
+            response = input(f"📁 .claude directory already exists, overwrite? (y/N): ")
+            if response.lower() not in ['y', 'yes']:
+                print("❌ Initialization cancelled")
+                return False
+            shutil.rmtree(claude_dir)
+            
+        # 创建目录结构
+        directories = [
+            '.claude',
+            '.claude/context',
+            '.claude/context/active',
+            '.claude/context/features',
+            '.claude/context/knowledge',
+            '.claude/context/archive',
+            '.claude/templates',
+            '.claude/templates/components',
+            '.claude/templates/apis',
+            '.claude/templates/tests',
+            '.claude/scripts',
+            '.claude/rules'
+        ]
+        
+        for dir_path in directories:
+            (self.current_dir / dir_path).mkdir(parents=True, exist_ok=True)
+            
+        print("✅ .claude directory structure created successfully")
+        return True
+        
+    def generate_project_files(self, project_type='generic', project_name=None):
+        """生成项目文件"""
+        if not project_name:
+            project_name = self.current_dir.name
+            
+        timestamp = datetime.now().strftime('%Y-%m-%d')
+        
+        # PROJECT.md
+        project_md_content = f"""# {project_name} - Project Overview
+
+## Basic Project Information
+- **Project Name**: {project_name}
+- **Project Type**: {project_type}
+- **Created**: {timestamp}
+- **Claude System Version**: {__version__}
+
+## Technical Architecture
+
+### Technology Stack
+{self.get_tech_stack_info(project_type)}
+
+### Core Functional Modules
+- To be defined...
+
+## Development Strategy
+- **Template-First**: Search for relevant open-source templates before developing new features
+- **Best Practices**: Follow industry standards and modern development practices
+- **Standardized Management**: Use automated tools to ensure project standards
+
+## Project Status
+- **Current Phase**: Project initialization
+- **Progress**: 0%
+- **Next Steps**: Define project requirements and technology selection
+
+## Related Documentation
+- [CLAUDE.md](../CLAUDE.md) - AI Development Guide
+- [Project Configuration](../claude-project-config.json) - Project configuration file
+"""
+
+        # CONTEXT.md
+        context_md_content = f"""# Current Active Context
+
+## Current Session Status
+- **Session Start Time**: {timestamp}
+- **Current Task**: Project initialization completed
+- **Active Module**: Infrastructure setup
+
+## Recent Activities
+1. **{timestamp}**: Initialized project context system using claude-init
+
+## Pending Tasks
+- [ ] Define project requirements and features
+- [ ] Select and configure technology stack
+- [ ] Set up development environment
+- [ ] Create project basic structure
+
+## Active Functional Modules
+- **Infrastructure**: Project structure and development toolchain
+
+## Current Focus Areas
+- Project requirements analysis
+- Technology selection decisions
+- Development environment setup
+
+## Technical Decision Log
+- **{timestamp}**: Selected Claude context management system for project management
+"""
+
+        # STATE.md
+        state_md_content = f"""# Session State Persistence
+
+## Current Session Information
+- **Session ID**: session_{timestamp.replace('-', '_')}
+- **Start Time**: {timestamp}
+- **Last Update**: {timestamp}
+- **Status**: Active
+
+## Project Status Snapshot
+```json
+{{
+  "project_phase": "initialization",
+  "current_stage": "setup_complete",
+  "completion_percentage": 0,
+  "last_commit": "Initialize Claude context management system",
+  "active_branch": "main",
+  "environment": "development"
+}}
+```
+
+## Workflow Status
+- **Current Workflow**: Project initialization
+- **Next Workflow**: Requirements analysis and technology selection
+- **Blocking Issues**: None
+- **Pending Dependencies**: None
+
+## Environment Variables Status
+```bash
+# Add corresponding environment variable configurations based on project type
+```
+
+## Recent Decisions and Changes
+1. **{timestamp}**: Initialize Claude context management system
+2. **{timestamp}**: Set project type to {project_type}
+
+## Performance Metrics
+- **Code Commit Frequency**: To be established
+- **Rule Compliance Score**: To be tested
+- **Documentation Completeness**: 100% (initial state)
+
+## Notes and Reminders
+- Follow best practices for code quality
+- Search for templates before developing new features
+- Run rule checker tools regularly
+- Keep project status updated
+"""
+
+        # 写入文件
+        files_to_create = [
+            ('.claude/PROJECT.md', project_md_content),
+            ('.claude/CONTEXT.md', context_md_content),
+            ('.claude/STATE.md', state_md_content)
+        ]
+        
+        for file_path, content in files_to_create:
+            with open(self.current_dir / file_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+                
+        print("✅ Core project files generated successfully")
+        
+    def get_tech_stack_info(self, project_type):
+        """根据项目类型返回技术栈信息"""
+        tech_stacks = {
+            'nextjs': """- **Frontend**: Next.js + TypeScript + Tailwind CSS
+- **Backend**: Next.js API Routes
+- **Database**: To be selected (Recommended: PostgreSQL/Supabase)
+- **Deployment**: Vercel""",
+            'python': """- **Language**: Python 3.8+
+- **Framework**: FastAPI (Recommended) / Django / Flask
+- **Database**: PostgreSQL / SQLite
+- **Deployment**: Docker + Cloud Services""",
+            'ios': """- **Language**: Swift
+- **Framework**: SwiftUI + Combine
+- **Architecture**: MVVM + Clean Architecture
+- **Dependency Management**: SPM / CocoaPods""",
+            'react': """- **Frontend**: React + TypeScript
+- **Build Tool**: Vite / Create React App
+- **Styling**: Tailwind CSS / Styled Components
+- **State Management**: Redux Toolkit / Zustand""",
+            'nodejs': """- **Runtime**: Node.js
+- **Framework**: Express / Fastify / Koa
+- **Database**: MongoDB / PostgreSQL
+- **Toolchain**: TypeScript + ESLint + Prettier""",
+            'generic': """- **Technology Stack**: To be determined
+- **Select appropriate technology stack based on project requirements**
+- **Recommend using modern development tools and frameworks**"""
+        }
+        return tech_stacks.get(project_type, tech_stacks['generic'])
+        
+    def copy_scripts_and_tools(self):
+        """复制管理脚本和工具"""
+        # 从当前风水项目复制脚本
+        source_scripts = self.current_dir / '.claude' / 'scripts'
+        if source_scripts.exists():
+            # 复制context_manager.py
+            source_file = source_scripts / 'context_manager.py'
+            if source_file.exists():
+                shutil.copy2(source_file, self.current_dir / '.claude' / 'scripts')
+                
+        # 创建基础的脚本文件
+        context_manager_content = '''#!/usr/bin/env python3
+"""
+简化版上下文管理器
+"""
+import json
+from pathlib import Path
+from datetime import datetime
+
+def show_status():
+    """显示项目状态"""
+    print("📊 项目状态概览")
+    print("=" * 40)
+    
+    claude_dir = Path('.claude')
+    if not claude_dir.exists():
+        print("❌ .claude目录不存在")
+        return
+        
+    # 显示基本信息
+    if (claude_dir / 'PROJECT.md').exists():
+        print("✅ 项目上下文系统已初始化")
+    else:
+        print("⚠️ 项目文件不完整")
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == 'status':
+        show_status()
+    else:
+        print("用法: python context_manager.py status")
+'''
+        
+        with open(self.current_dir / '.claude' / 'scripts' / 'context_manager.py', 'w', encoding='utf-8') as f:
+            f.write(context_manager_content)
+            
+        print("✅ Management scripts created successfully")
+        
+    def generate_claude_md(self, project_type, project_name):
+        """生成CLAUDE.md主配置文件"""
+        claude_md_content = f'''# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Repository Overview
+
+**项目名称**: {project_name}  
+**项目类型**: {project_type.upper()}  
+**创建时间**: {datetime.now().strftime('%Y-%m-%d')}  
+**Claude系统版本**: {__version__}
+
+这是一个使用Claude Code智能上下文管理系统的{project_type}项目。
+
+## Project Structure
+
+```
+{project_name}/
+├── .claude/                   # 🧠 Claude上下文管理系统（核心）
+│   ├── PROJECT.md            # 项目概览和架构说明
+│   ├── CONTEXT.md            # 当前活动上下文
+│   ├── STATE.md              # 会话状态持久化
+│   │
+│   ├── context/              # 上下文管理
+│   │   ├── active/          # 当前活动上下文
+│   │   ├── features/        # 功能模块上下文
+│   │   ├── knowledge/       # 知识库
+│   │   └── archive/         # 归档
+│   │
+│   ├── templates/           # 模板库
+│   │   ├── components/      # 组件模板
+│   │   ├── apis/           # API模板
+│   │   └── tests/          # 测试模板
+│   │
+│   ├── scripts/            # 管理脚本
+│   └── rules/              # 规则文件
+│
+├── claude-project-config.json # 项目配置
+└── CLAUDE.md                  # 本文件
+```
+
+## Development Commands
+
+### 上下文管理系统
+```bash
+# 查看项目状态
+python .claude/scripts/context_manager.py status
+
+# 如果有完整版工具，可使用：
+# python .claude/scripts/context_manager.py switch <module>
+# python .claude/scripts/context_manager.py create <module>
+```
+
+## Development Guidelines
+
+### 上下文管理和AI辅助开发
+
+#### .claude系统概述
+项目使用`.claude/`目录进行智能上下文管理，确保Claude Code能够：
+- **保持上下文连续性**: 跨会话保持项目状态和进度
+- **模块化开发**: 按功能模块独立管理开发上下文
+- **知识积累**: 记录开发模式、解决方案和最佳实践
+- **自动化管理**: 使用脚本工具简化常见管理任务
+
+#### 核心文件说明
+- **`.claude/PROJECT.md`**: 项目整体概览，技术栈和模块说明
+- **`.claude/CONTEXT.md`**: 当前活动上下文，最近任务和状态
+- **`.claude/STATE.md`**: 会话状态持久化，环境配置状态
+- **`.claude/context/active/`**: 当前活跃任务、更改记录、问题追踪
+- **`.claude/context/features/`**: 各功能模块独立的开发上下文
+- **`.claude/context/knowledge/`**: 项目知识库，积累开发经验
+
+### Code Organization
+{self.get_code_organization_guide(project_type)}
+
+### 开发规范
+- **中文优先**: 所有交互、注释、文档使用中文
+- **模板优先**: 新功能开发前搜索相关开源模板
+- **规范化**: 遵循项目代码规范和最佳实践
+- **文档化**: 及时更新项目文档和上下文信息
+
+## Next Steps
+
+1. **定义项目需求**: 明确功能需求和技术选型
+2. **搭建开发环境**: 配置开发工具和依赖
+3. **创建项目结构**: 建立代码组织结构
+4. **开始核心开发**: 实现主要功能模块
+
+## Important Notes
+
+- 本项目使用Claude Code智能上下文管理系统
+- 所有开发活动都会记录在 `.claude/` 目录中
+- 请保持 `.claude/` 目录与代码同步提交到Git
+- 如需帮助，参考 `.claude/PROJECT.md` 或运行状态检查命令
+'''
+        
+        with open(self.current_dir / 'CLAUDE.md', 'w', encoding='utf-8') as f:
+            f.write(claude_md_content)
+            
+        print("✅ CLAUDE.md configuration file generated successfully")
+        
+    def get_code_organization_guide(self, project_type):
+        """根据项目类型返回代码组织指南"""
+        guides = {
+            'nextjs': """- **App Router结构**: 使用Next.js 13+ App Router
+- **组件组织**: 按功能模块分组组件
+- **TypeScript严格模式**: 所有代码完全类型化
+- **服务端/客户端分离**: 明确区分服务端和客户端组件""",
+            'python': """- **模块化结构**: 按功能分包管理
+- **类型提示**: 使用Type Hints提高代码可读性
+- **文档字符串**: 所有函数和类使用中文docstring
+- **测试驱动**: 编写单元测试和集成测试""",
+            'ios': """- **MVVM架构**: 使用Model-View-ViewModel模式
+- **SwiftUI优先**: 使用声明式UI开发
+- **Combine响应式**: 使用Combine处理异步数据流
+- **代码规范**: 遵循Swift官方代码规范""",
+            'generic': """- **模块化开发**: 按功能模块组织代码
+- **代码规范**: 遵循相应语言的最佳实践
+- **文档完整**: 保持代码和文档同步
+- **测试覆盖**: 编写适当的测试用例"""
+        }
+        return guides.get(project_type, guides['generic'])
+        
+    def create_project_config(self, project_type, project_name):
+        """创建项目配置文件"""
+        config = {
+            "projectName": project_name,
+            "projectType": project_type,
+            "createdAt": datetime.now().isoformat(),
+            "systemVersion": __version__,
+            "modules": [],
+            "customizations": {
+                "language": "en-US",
+                "includeTools": self.config['userPreferences']['includeTools'],
+                "englishFirst": self.config['userPreferences']['englishFirst']
+            },
+            "metadata": {
+                "detectedFiles": list(self.current_dir.glob('*')),
+                "initializedBy": "claude-init"
+            }
+        }
+        
+        with open(self.current_dir / 'claude-project-config.json', 'w', encoding='utf-8') as f:
+            json.dump(config, f, indent=2, ensure_ascii=False, default=str)
+            
+        print("✅ Project configuration file created successfully")
+        
+    def initialize_project(self, project_type=None, minimal=False, with_tools=True):
+        """初始化项目"""
+        if not project_type:
+            project_type = self.detect_project_type()
+            
+        project_name = self.current_dir.name
+        
+        print(f"🚀 Initializing Claude Context Management System")
+        print(f"📁 Project Name: {project_name}")
+        print(f"🏷️ Project Type: {project_type}")
+        print(f"📍 Target Directory: {self.current_dir}")
+        print("-" * 50)
+        
+        # 创建目录结构
+        if not self.create_claude_directory(project_type):
+            return False
+            
+        # 生成项目文件
+        self.generate_project_files(project_type, project_name)
+        
+        # 复制脚本工具
+        if with_tools:
+            self.copy_scripts_and_tools()
+            
+        # 生成CLAUDE.md
+        self.generate_claude_md(project_type, project_name)
+        
+        # 创建项目配置
+        self.create_project_config(project_type, project_name)
+        
+        print("-" * 50)
+        print("🎉 Claude Context Management System Initialization Complete!")
+        print()
+        print("📋 Next Steps:")
+        print("1. Check project status: python .claude/scripts/context_manager.py status")
+        print("2. Edit project info: Modify .claude/PROJECT.md")
+        print("3. Configure dev environment: Set up tools based on project type")
+        print("4. Start development: Use Claude Code for AI-assisted development")
+        print()
+        print("📚 Documentation Locations:")
+        print("- Project Guide: CLAUDE.md")
+        print("- Project Overview: .claude/PROJECT.md")
+        print("- Context Management: .claude/CONTEXT.md")
+        
+        return True
+
+def main():
+    """主函数"""
+    parser = argparse.ArgumentParser(
+        description='Claude Code 全局上下文管理系统初始化工具'
+    )
+    
+    parser.add_argument('--type', '-t', 
+                       choices=['nextjs', 'python', 'ios', 'react', 'nodejs', 'generic'],
+                       help='指定项目类型')
+    parser.add_argument('--minimal', '-m', action='store_true',
+                       help='最小化安装')
+    parser.add_argument('--no-tools', action='store_true',
+                       help='不包含开发工具')
+    parser.add_argument('--list-templates', action='store_true',
+                       help='列出可用模板')
+    parser.add_argument('--version', '-v', action='store_true',
+                       help='显示版本信息')
+    
+    args = parser.parse_args()
+    
+    # 显示版本
+    if args.version:
+        print(f"claude-init version {__version__}")
+        return
+        
+    initializer = ClaudeSystemInitializer()
+    
+    # 列出模板
+    if args.list_templates:
+        templates = initializer.get_available_templates()
+        print("📋 可用模板:")
+        for name, info in templates.items():
+            print(f"  - {name}: {info.get('description', '无描述')}")
+        return
+        
+    # 执行初始化
+    success = initializer.initialize_project(
+        project_type=args.type,
+        minimal=args.minimal,
+        with_tools=not args.no_tools
+    )
+    
+    if success:
+        sys.exit(0)
+    else:
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()

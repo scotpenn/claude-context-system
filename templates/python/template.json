@@ -1,0 +1,39 @@
+{
+  "name": "Python Project Template",
+  "description": "Python + FastAPI/Django modern development template",
+  "version": "1.0.0",
+  "projectType": "python",
+  "features": [
+    "Python 3.8+ Support",
+    "FastAPI/Django Framework",
+    "Type Hints",
+    "pytest Testing Framework",
+    "Intelligent Context Management"
+  ],
+  "requiredDependencies": [
+    "python>=3.8",
+    "fastapi",
+    "uvicorn",
+    "pydantic"
+  ],
+  "recommendedTools": [
+    "PostgreSQL (Database)",
+    "Redis (Cache)",
+    "Docker (Containerization)",
+    "pytest (Testing)"
+  ],
+  "developmentStages": [
+    "Project Structure Setup",
+    "API Endpoint Design",
+    "Data Model Definition",
+    "Business Logic Implementation",
+    "Test Writing",
+    "Docker Deployment"
+  ],
+  "codeOrganization": {
+    "structure": "layered-architecture",
+    "typeHints": "required",
+    "docstring": "english",
+    "testing": "pytest"
+  }
+}
